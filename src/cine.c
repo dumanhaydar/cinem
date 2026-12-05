@@ -27,6 +27,7 @@
 #include "../platform/EOSM.202/gui.h"
 #include "patch.h"
 #include "powersave.h"
+#include "focus.h"
 #include "cine_logo.h"
 
 /* Boite noire du demarrage : jalons notes en memoire (aucune ecriture pendant le
@@ -559,6 +560,35 @@ static void cine_unlock(void)
     relock_at = get_ms_clock() + 1500;
 }
 
+/* ---------- mise au point motorisee (dans la loupe) ---------- */
+static const char * focus_msg = 0;      /* raison d'un refus, affichee quelques secondes */
+static int focus_msg_until = 0;
+
+static void focus_move(int dir, int stepsize)
+{
+    const char * why = 0;
+    if (!lens_is_electronic())      why = " Objectif manuel : pas de moteur ";
+    else if (is_manual_focus())     why = " Mets le commutateur de l'objectif sur AF ";
+    else
+    {
+        /* l'autofocus continu de Canon refuse les commandes : on le coupe */
+        if (is_continuous_af())
+        {
+            int off = 0;
+            cine_unlock();
+            prop_request_change_wait(PROP_MOVIE_SERVO_AF, &off, 4, 500);
+        }
+        if (is_continuous_af())     why = " Autofocus continu actif : commande refusee ";
+        else
+        {
+            cine_unlock();
+            if (!lens_focus(dir, stepsize, 1, 0)) why = " L'objectif n'a pas repondu ";
+        }
+    }
+    if (why) { focus_msg = why; focus_msg_until = get_ms_clock() + 2500; }
+    else if (focus_msg) { focus_msg_until = 1; }      /* efface l'ancien message */
+}
+
 static void cine_key(int k)
 {
     if (screen_off)
@@ -646,10 +676,21 @@ static void cine_key(int k)
         /* Canon refuse les changements de reglage tant que le declencheur est
          * verrouille : on deverrouille le temps du changement, la tache cine
          * remet le verrou ensuite */
-        case K_UP:    cine_unlock(); iso_toggle((void*)-1, 1);     break;
-        case K_DOWN:  cine_unlock(); iso_toggle((void*)-1, -1);    break;
-        case K_SET:   cine_unlock(); kelvin_toggle((void*)-1, 1);  break;
-        case K_LEFT:  cine_unlock(); kelvin_toggle((void*)-1, -1); break;
+        /* Dans la loupe, ces quatre touches pilotent le moteur de mise au point
+         * (objectif autofocus, commutateur sur AF) : HAUT/BAS par pas moyens,
+         * SET/GAUCHE par pas fins. Jamais pendant une prise (filtre plus haut). */
+        case K_UP:
+            if (lv_dispsize == 10) { focus_move( 1, 2); return; }
+            cine_unlock(); iso_toggle((void*)-1, 1);     break;
+        case K_DOWN:
+            if (lv_dispsize == 10) { focus_move(-1, 2); return; }
+            cine_unlock(); iso_toggle((void*)-1, -1);    break;
+        case K_SET:
+            if (lv_dispsize == 10) { focus_move( 1, 1); return; }
+            cine_unlock(); kelvin_toggle((void*)-1, 1);  break;
+        case K_LEFT:
+            if (lv_dispsize == 10) { focus_move(-1, 1); return; }
+            cine_unlock(); kelvin_toggle((void*)-1, -1); break;
         case K_AV:    av_dirty = 1; return;
         case K_INFO:
             /* loupe : meme zone du capteur, agrandie deux fois, pour faire le point */
@@ -1155,7 +1196,19 @@ static void cine_task(void * unused)
                 BMP_LOCK( draw_topbar(); draw_bottombar(); )
                 if (lv_dispsize == 10)
                     bmp_printf(FONT(FONT_MED, COLOR_BLACK, COLOR_YELLOW) | FONT_ALIGN_CENTER,
-                               os.x0 + os.x_ex / 2, os.y0 + 60, " LOUPE x2 : INFO pour revenir ");
+                               os.x0 + os.x_ex / 2, os.y0 + 60,
+                               lens_is_electronic() ? " LOUPE : HAUT/BAS point, SET/GAUCHE fin, INFO sortir "
+                                                    : " LOUPE x2 : INFO pour revenir ");
+                if (focus_msg)
+                {
+                    if ((int)get_ms_clock() > focus_msg_until || lv_dispsize != 10)
+                    {
+                        focus_msg = 0; av_dirty = 1;
+                    }
+                    else
+                        bmp_printf(FONT(FONT_MED, COLOR_WHITE, COLOR_RED) | FONT_ALIGN_CENTER,
+                                   os.x0 + os.x_ex / 2, os.y0 + 90, "%s", focus_msg);
+                }
                 if (av_state)
                     bmp_printf(FONT(FONT_MED, COLOR_BLACK, COLOR_YELLOW) | FONT_ALIGN_CENTER,
                                os.x0 + os.x_ex / 2, os.y0 + os.y_ex - 70,
