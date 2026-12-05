@@ -57,8 +57,18 @@ Ajouter `-DCINE_DIAG` à `CFLAG_USER` réactive la boîte noire du démarrage (v
 
 ## Installer
 
-Le plus simple : l'archive `cinem-<version>.zip` (créée par `tools/make_release.sh`).
-La décompresser, brancher la carte SD (formatée dans l'appareil, nommée `EOS_DIGITAL`), puis :
+Le plus simple, sur macOS ou Linux : brancher la carte SD (formatée dans l'appareil, nommée
+`EOS_DIGITAL`), puis une seule commande :
+
+```
+curl -fsSL https://raw.githubusercontent.com/dumanhaydar/cinem/main/get.sh | bash
+```
+
+Elle télécharge la dernière version publiée, vérifie son empreinte SHA-256, montre la carte
+trouvée et demande confirmation avant d'écrire. Pour lire le script avant : `get.sh` à la
+racine du dépôt. Pour passer des options : `... | bash -s -- /Volumes/MA_CARTE`.
+
+À la main : télécharger `cinem.zip` (créée par `tools/make_release.sh`), la décompresser, puis :
 
 | Système | Commande |
 |---|---|
@@ -121,7 +131,7 @@ tester chaque adresse sur le boîtier réel.
 | `src/zebra.c`, `src/raw.c` | Peaking, zébras, correspondance écran / tampon RAW |
 | `modules/mlv_lite/mlv_lite.c` | Enregistrement ; `cine_raw_rec_toggle()` |
 | `docs/mpu-notes.md` | Protocole du MPU : messages, codes des boutons |
-| `tools/` | Scripts d'installation et d'assemblage de l'archive |
+| `get.sh`, `tools/` | Installation en une commande, scripts d'installation, assemblage de l'archive |
 
 ## Ce qu'on a appris sur l'appareil
 

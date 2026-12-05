@@ -27,5 +27,10 @@ cp "$ROOT/docs/LISEZMOI.md" "$ROOT/COPYING" "$OUT/"
 chmod +x "$OUT/install.sh" "$OUT/install.command"
 
 ( cd "$ROOT/dist" && rm -f "$NAME.zip" && zip -q -r "$NAME.zip" "$NAME" )
+# nom fixe pour le telechargement direct (get.sh) : a joindre a la Release avec son empreinte
+cp "$ROOT/dist/$NAME.zip" "$ROOT/dist/cinem.zip"
+if command -v sha256sum >/dev/null 2>&1; then ( cd "$ROOT/dist" && sha256sum cinem.zip > cinem.zip.sha256 )
+else ( cd "$ROOT/dist" && shasum -a 256 cinem.zip > cinem.zip.sha256 ); fi
 if command -v md5sum >/dev/null 2>&1; then sum="$(md5sum "$BIN" | cut -d' ' -f1)"; else sum="$(md5 -q "$BIN")"; fi
 echo "dist/$NAME.zip  (autoexec.bin : $sum)"
+echo "A joindre a la Release GitHub : dist/cinem.zip et dist/cinem.zip.sha256"

@@ -18,7 +18,15 @@ Documentation complète en français : [docs/LISEZMOI.md](docs/LISEZMOI.md).
 
 ## Install
 
-Download a release archive, unzip it, plug in the SD card (formatted in the camera, named `EOS_DIGITAL`), then:
+Plug in the SD card (formatted in the camera, named `EOS_DIGITAL`), then on macOS or Linux:
+
+```
+curl -fsSL https://raw.githubusercontent.com/dumanhaydar/cinem/main/get.sh | bash
+```
+
+It downloads the latest published build, checks its SHA-256, shows the card it found and asks before writing. To read the script first: open [get.sh](get.sh). To pass options: `... | bash -s -- /Volumes/MY_CARD`.
+
+Or by hand: download `cinem.zip`, unzip it, then:
 
 | System | How |
 |---|---|
