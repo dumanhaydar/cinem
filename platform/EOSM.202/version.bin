@@ -1,0 +1,14 @@
+
+
+Magic Lantern crop_mood.2026Dec05.EOSM202
+Camera   : EOSM
+Firmware : 202
+Built on : 2026-12-05 19:55:28 by root@vm
+
+
+
+CONFIG_TCC = n
+CONFIG_MODULES = n
+CONFIG_STATIC_MODULES = y
+
+

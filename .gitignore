@@ -1,0 +1,10 @@
+*.o
+*.d
+*.zip
+autoexec*
+magiclantern*
+*.sym
+*.map
+*.lds
+build_tools/xor_chk
+platform/*/zip/

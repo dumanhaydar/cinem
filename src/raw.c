@@ -1391,6 +1391,17 @@ raw_set_geometry(int width, int height, int skip_left, int skip_right, int skip_
     }
 #endif
 
+#ifdef CINE_HYBRID
+    if (lv_dispsize > 1)
+    {
+        /* Mode capteur de crop_rec : constate sur l'appareil, l'apercu de Canon
+         * montre le meme cadre que l'apercu RAW du module d'enregistrement,
+         * c'est-a-dire toute la zone utile entre les deux barres. On reprend donc
+         * la meme correspondance que lui (au lieu de la fenetre x5 d'origine). */
+        raw_set_preview_rect(skip_left, skip_top, raw_info.jpeg.width, raw_info.jpeg.height, 1);
+    }
+    else
+#endif
     raw_set_preview_rect(preview_skip_left, preview_skip_top, preview_width, preview_height, 0);
 
     dbg_printf("lv2raw sx:%d sy:%d tx:%d ty:%d\n", lv2raw.sx, lv2raw.sy, lv2raw.tx, lv2raw.ty);
@@ -2625,3 +2636,21 @@ static void raw_init()
 }
 
 INIT_FUNC("raw", raw_init);
+
+
+#ifdef CINE_DIAG
+/* DIAG provisoire : geometrie du tampon RAW et correspondance avec l'ecran */
+int cine_raw_diag(char * buf, int size)
+{
+    int dx = 0, dy = 0;
+    int ok = focus_box_get_raw_crop_offset(&dx, &dy);
+    return snprintf(buf, size,
+        "raw %dx%d utile x=%d..%d y=%d..%d | hd %dx%d lv %dx%d | zone ecran dans le raw : x=%d y=%d l=%d h=%d | "
+        "lv2raw sx=%d sy=%d tx=%d ty=%d | decalage cadre ok=%d dx=%d dy=%d | ecran %d,%d %dx%d -> raw x=%d..%d y=%d..%d\n",
+        raw_info.width, raw_info.height, raw_info.active_area.x1, raw_info.active_area.x2, raw_info.active_area.y1, raw_info.active_area.y2,
+        vram_hd.width, vram_hd.height, vram_lv.width, vram_lv.height,
+        preview_rect_x, preview_rect_y, preview_rect_w, preview_rect_h,
+        lv2raw.sx, lv2raw.sy, lv2raw.tx, lv2raw.ty, ok, dx, dy,
+        os.x0, os.y0, os.x_ex, os.y_ex, BM2RAW_X(os.x0), BM2RAW_X(os.x_max), BM2RAW_Y(os.y0), BM2RAW_Y(os.y_max));
+}
+#endif

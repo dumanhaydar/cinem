@@ -134,6 +134,9 @@ static int is_zoom_mode_so_no_zebras()
 { 
     if (!lv) return 0;
     if (lv_dispsize == 1) return 0;     /* always on in x1 */
+#ifdef CINE_HYBRID
+    if (lv_dispsize == 10 && raw_lv_is_enabled()) return 0;   /* loupe : le peaking y est le plus utile */
+#endif
     if (lv_dispsize > 5) return 1;      /* always disable in x10 zoom and also in the special x1 mode from some recent models (0x81) */
     if (raw_lv_is_enabled()) return 0;  /* exception: in raw mode we can record crop videos */
     
@@ -3534,6 +3537,16 @@ static void draw_zoom_overlay(int dirty)
 
 int liveview_display_idle()
 {
+#ifdef CINE_HYBRID
+    {
+        /* Interface Canon coupee : son etat est fige et ne dit plus rien d'utile
+         * (mesure : le dialogue courant n'est plus celui de l'apercu). C'est notre
+         * code qui dit si l'ecran est libre pour le dessin (peaking). */
+        extern int cine_overlay_state(void);
+        int st = cine_overlay_state();
+        if (st >= 0) return st && LV_NON_PAUSED && DISPLAY_IS_ON;
+    }
+#endif
     struct gui_task * current = gui_task_list.current;
     struct dialog * dialog = current->priv;
     extern thunk LiveViewApp_handler;
@@ -3581,6 +3594,25 @@ int liveview_display_idle()
             !mirror_down )
         );
 }
+
+int zebra_should_run();
+#ifdef CINE_DIAG
+/* DIAG provisoire : etat de chaque condition du dessin ML */
+int cine_zebra_diag(char * buf, int size)
+{
+    struct gui_task * current = gui_task_list.current;
+    struct dialog * dialog = current ? current->priv : 0;
+    extern thunk LiveViewApp_handler;
+    extern int idle_globaldraw_disable;
+    return snprintf(buf, size,
+        "peaking=%d global_draw=%d get_global_draw=%d lv_idle=%d zoom_bloque=%d raw_lv=%d doit_tourner=%d | "
+        "disp_mode=%d veille_dessin=%d bmp_on=%d ecran_on=%d lv_pause=%d job_pret=%d | "
+        "gui_state=%d gui_mode=%d dialogue_lv=%d menu_actif=%d clearscreen=%d | zebra=%d raw_zebra=%d raw_ok=%d luma_ok=%d\n",
+        focus_peaking, global_draw, get_global_draw(), liveview_display_idle(), is_zoom_mode_so_no_zebras(), raw_lv_is_enabled(), zebra_should_run(),
+        lv_disp_mode, idle_globaldraw_disable, bmp_is_on(), DISPLAY_IS_ON, LV_PAUSED, job_state_ready_to_take_pic(),
+        gui_state, CURRENT_GUI_MODE, dialog ? (dialog->handler == (dialog_handler_t) &LiveViewApp_handler) : -1, menu_active_and_not_hidden(), clearscreen, zebra_draw, raw_zebra_enable, can_use_raw_overlays(), lv_luma_is_accurate());
+}
+#endif
 
 // when it's safe to draw zebras and other on-screen stuff
 int zebra_should_run()

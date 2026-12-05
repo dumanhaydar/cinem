@@ -549,6 +549,12 @@ static void my_big_init_task()
     struct task_create * task = _tasks_start;
 
     int ml_tasks = 0;
+    /* Canon limite le nombre de taches (68 sur l'EOS M). Au demarrage, surtout
+     * hors mode video, la limite est atteinte un court instant et une creation
+     * est refusee (code 5) : mesure sur l'appareil, c'etait la tache des touches.
+     * Les creations refusees sont retentees jusqu'a ce qu'elles passent. */
+    static struct task_create * failed[40];
+    int nfailed = 0;
     for( ; task < _tasks_end ; task++ )
     {
 #if defined(POSITION_INDEPENDENT)
@@ -556,7 +562,21 @@ static void my_big_init_task()
         task->entry = PIC_RESOLVE(task->entry);
         task->arg = PIC_RESOLVE(task->arg);
 #endif
-        task_create(
+#ifdef CINE_HYBRID
+        {
+            /* Taches de Magic Lantern sans utilite ici : jamais creees.
+             * (journal de debogage, raccourcis ML, suivi de mise au point
+             * motorise, vumetres audio) */
+            static const char * const skip[] = {
+                "debug_task", "tweak_task", "focus_task", "focus_misc_task", "audio_common_task",
+                /* lot 2 : menu ML (jamais ouvert), console, mise en veille de l'ecran par ML */
+                "menu_task", "menu_redraw_task", "console_task", "cls_task", 0 };
+            int drop = 0;
+            for (int i = 0; skip[i]; i++) if (streq(task->name, skip[i])) drop = 1;
+            if (drop) continue;
+        }
+#endif
+        uint32_t ret = (uint32_t) task_create(
             task->name,
             task->priority,
             task->stack_size,
@@ -564,8 +584,24 @@ static void my_big_init_task()
             task->arg
         );
         ml_tasks++;
+        /* echec = petit code impair ; un identifiant valide est un grand nombre */
+        if ((ret & 1) && ret < 0x10000 && nfailed < 40) failed[nfailed++] = task;
+        { extern void cine_stage_val(const char*, int, int); if (((ret & 1) && ret < 0x10000) || task->name[0] == 'c') cine_stage_val(task->name, ret, ml_tasks); }
     }
-    
+    for (int tries = 0; nfailed && tries < 200; tries++)
+    {
+        msleep(50);
+        int left = 0;
+        for (int i = 0; i < nfailed; i++)
+        {
+            struct task_create * t = failed[i];
+            uint32_t ret = (uint32_t) task_create(t->name, t->priority, t->stack_size, t->entry, t->arg);
+            if ((ret & 1) && ret < 0x10000) failed[left++] = t;
+            else { extern void cine_stage_val(const char*, int, int); cine_stage_val(t->name, ret, tries); }
+        }
+        nfailed = left;
+    }
+
     msleep(500);
     ml_started = 1;
 
@@ -969,6 +1005,9 @@ my_init_task(int a, int b, int c, int d)
     }
     msleep(50);
 
+#ifdef CINE_HYBRID
+    { extern void cine_early_logo(void); cine_early_logo(); }
+#endif
     task_create("ml_init", 0x1e, 0x4000, my_big_init_task, 0 );
 
     return ans;

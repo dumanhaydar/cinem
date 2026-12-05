@@ -2,7 +2,9 @@
 #include "dryos.h"
 #include "menu.h"
 #include "console.h"
+#ifndef CONFIG_STATIC_MODULES
 #include "libtcc.h"
+#endif
 #include "module.h"
 #include "config.h"
 #include "string.h"
@@ -12,7 +14,7 @@
 #include "lens.h"
 #include "ml-cbr.h"
 
-#ifndef CONFIG_MODULES_MODEL_SYM
+#if !defined(CONFIG_MODULES_MODEL_SYM) && !defined(CONFIG_STATIC_MODULES)
 #error Not defined file name with symbols
 #endif
 #define MAGIC_SYMBOLS                 "ML/MODULES/"CONFIG_MODULES_MODEL_SYM
@@ -46,6 +48,141 @@ static struct msg_queue * module_mq = 0;
 #define MSG_MODULE_LOAD_OFFLINE_STRINGS 3 /* argument: module index in high half (FFFF0000) */
 #define MSG_MODULE_UNLOAD_OFFLINE_STRINGS 4 /* same argument */
 
+#ifdef CONFIG_STATIC_MODULES
+/* modules lies dans le binaire : references faibles, un module peut ne pas
+ * definir toutes ses tables (cbr, config, proprietes) */
+#define SM_DECL(n) \
+    extern module_info_t __module_info_##n; \
+    extern module_cbr_t __module_cbr_##n[] __attribute__((weak)); \
+    extern module_config_t __module_config_##n[] __attribute__((weak)); \
+    extern module_prophandler_t * __module_prophandlers_##n[] __attribute__((weak));
+SM_DECL(crop_rec)
+SM_DECL(mlv_lite)
+SM_DECL(sd_uhs)
+#define SM_ADD(n) do { \
+    module_entry_t * e = &module_list[module_cnt++]; \
+    snprintf(e->name, sizeof(e->name), "%s", #n); \
+    e->info = &__module_info_##n; \
+    e->cbr = __module_cbr_##n; \
+    e->config = __module_config_##n; \
+    e->prop_handlers = __module_prophandlers_##n; \
+    e->strings = 0; e->valid = 1; e->enabled = 1; e->error = 0; \
+} while (0)
+
+static void _module_load_all(uint32_t list_only)
+{
+    uint32_t module_cnt = 0;
+    uint32_t update_properties = 0;
+    static int loaded = 0;
+    if (loaded) return;
+    loaded = 1;
+
+    memset(module_list, 0, sizeof(module_list));
+    SM_ADD(mlv_lite);
+    SM_ADD(crop_rec);
+    SM_ADD(sd_uhs);
+
+    printf("Load configs...\n");
+    for (uint32_t mod = 0; mod < module_cnt; mod++)
+    {
+        if(module_list[mod].enabled && module_list[mod].valid && !module_list[mod].error)
+        {
+            char filename[64];
+            snprintf(filename, sizeof(filename), "%s%s.cfg", get_config_dir(), module_list[mod].name);
+            module_config_load(filename, &module_list[mod]);
+        }
+    }
+    
+    /* before we execute code, make sure a) data caches are drained and b) instruction caches are clean */
+    sync_caches();
+    
+    /* go through all modules and initialize them */
+    printf("Init modules...\n");
+    for (uint32_t mod = 0; mod < module_cnt; mod++)
+    {
+        if(module_list[mod].valid && module_list[mod].enabled && !module_list[mod].error)
+        {
+            printf("  [i] Init: '%s'\n", module_list[mod].name);
+            if(0)
+            {
+                printf("  [i] info    at: 0x%08X\n", (uint32_t)module_list[mod].info);
+                printf("  [i] strings at: 0x%08X\n", (uint32_t)module_list[mod].strings);
+                printf("  [i] props   at: 0x%08X\n", (uint32_t)module_list[mod].prop_handlers);
+                printf("  [i] cbr     at: 0x%08X\n", (uint32_t)module_list[mod].cbr);
+                printf("  [i] config  at: 0x%08X\n", (uint32_t)module_list[mod].config);
+                printf("-----------------------------\n");
+            }
+            
+            /* initialize module */
+            if(module_list[mod].info->init)
+            {
+                int err = module_list[mod].info->init();
+                
+                if (err)
+                {
+                    module_list[mod].error = err;
+
+                    snprintf(module_list[mod].status, sizeof(module_list[mod].status), "Err");
+                    snprintf(module_list[mod].long_status, sizeof(module_list[mod].long_status), "Module init failed");
+
+                    /* disable active stuff, since the results are unpredictable */
+                    module_list[mod].cbr = 0;
+                    module_list[mod].prop_handlers = 0;
+                }
+            }
+            
+            if(!module_list[mod].error)
+            {
+                module_prophandler_t **props = module_list[mod].prop_handlers;
+                module_cbr_t *cbr = module_list[mod].cbr;
+                
+                /* register property handlers */
+                while(props && *props)
+                {
+                    update_properties = 1;
+                    printf("  [i] prop %s\n", (*props)->name);
+                    prop_add_handler((*props)->property, (*props)->handler);
+                    props++;
+                }
+                
+                /* register ml-cbr callback handlers */
+                while(cbr && cbr->name)
+                {
+                    /* register "named" callbacks through ml-cbr */
+                    if(cbr->type == CBR_NAMED)
+                    {
+                        printf("  [i] ml-cbr '%s' 0%08X (%s)\n", cbr->name, cbr->handler, cbr->symbol);
+                        ml_register_cbr(cbr->name, (cbr_func)cbr->handler, 0);
+                    }
+                    else
+                    {
+                        printf("  [i] cbr '%s' -> 0%08X\n", cbr->name, cbr->handler);
+                    }
+                    cbr++;
+                }
+            }
+            
+            if(0)
+            {
+                printf("-----------------------------\n");
+            }
+            if (!module_list[mod].error)
+            {
+                snprintf(module_list[mod].status, sizeof(module_list[mod].status), "OK");
+                snprintf(module_list[mod].long_status, sizeof(module_list[mod].long_status), "Module loaded successfully");
+            }
+        }
+    }
+    
+    
+    if(update_properties)
+    {
+        prop_update_registration();
+    }
+
+    printf("Modules loaded\n");
+}
+#else
 static int module_load_symbols(TCCState *s, char *filename)
 {
     uint32_t size = 0;
@@ -546,6 +683,8 @@ static void _module_load_all(uint32_t list_only)
     printf("Modules loaded\n");
 }
 
+#endif /* CONFIG_STATIC_MODULES */
+
 static void _module_unload_all(void)
 {
     /* unloading is not yet clean, we can end up with tasks running from freed memory or stuff like that */
@@ -577,6 +716,12 @@ static void _module_unload_all(void)
     }
 }
 
+#ifdef CONFIG_STATIC_MODULES
+void* module_load(char *filename) { return NULL; }
+unsigned int module_get_symbol(void *module, char *symbol) { return 0; }
+int module_exec(void *module, char *symbol, int count, ...) { return -1; }
+int module_unload(void *module) { return 0; }
+#else
 void* module_load(char *filename)
 {
     int ret = -1;
@@ -700,6 +845,8 @@ int module_unload(void *module)
     return 0;
 }
 
+
+#endif /* CONFIG_STATIC_MODULES */
 
 /* execute all callback routines of given type. maybe it will get extended to support varargs */
 int FAST module_exec_cbr(unsigned int type)
@@ -1687,8 +1834,12 @@ static void module_load_offline_strings(int mod_number)
         char* fn = module_list[mod_number].long_filename;
         
         /* we should free this one after we are done with it */
+        #ifdef CONFIG_STATIC_MODULES
+        module_strpair_t * strings = 0; (void) fn;
+        #else
         extern void* tcc_load_offline_section(char* filename, char* section_name);
         module_strpair_t * strings = tcc_load_offline_section(fn, ".module_strings");
+        #endif
  
         if (strings)
         {
@@ -1730,6 +1881,10 @@ static void module_unload_offline_strings(int mod_number)
 
 static void module_load_task(void* unused) 
 {
+#ifdef CONFIG_STATIC_MODULES
+    _module_load_all(0);
+    module_menu_update();
+#else
     char *lockstr = "If you can read this, ML crashed last time. To save from faulty modules, autoload gets disabled.";
 
     if(!module_autoload_disabled)
@@ -1761,6 +1916,8 @@ static void module_load_task(void* unused)
         _module_load_all(1);
         module_menu_update();
     }
+
+#endif
 
     /* main loop, also wait until clean shutdown */
     TASK_LOOP

@@ -589,8 +589,10 @@ int CMOS_7_Debug = 0;
 /* pack two 16-bit values into a 32-bit one */
 #define PACK32(lo,hi) (((uint32_t)(lo) & 0xFFFF) | ((uint32_t)(hi) << 16))
 
+
 static void FAST cmos_hook(uint32_t* regs, uint32_t* stack, uint32_t pc)
 {
+
     /* make sure we are in 1080p/720p mode */
     if (!is_supported_mode())
     {
@@ -1050,6 +1052,7 @@ static int shutter_blanking_idle;
 
 static void FAST adtg_hook(uint32_t* regs, uint32_t* stack, uint32_t pc)
 {
+
     if (!is_supported_mode())
     {
         /* don't patch other video modes */
@@ -3458,6 +3461,7 @@ static void * get_engio_reg_override_func()
 
 static void FAST engio_write_hook(uint32_t* regs, uint32_t* stack, uint32_t pc)
 {
+
     uint32_t (*reg_override_func)(uint32_t, uint32_t) = 
         get_engio_reg_override_func();
 
@@ -3578,6 +3582,7 @@ static int change_buffer_now = 0;
 
 static void FAST EngDrvOut_hook(uint32_t* regs, uint32_t* stack, uint32_t pc)
 {
+
     if (!is_supported_mode())
     {
         /* don't patch other video modes */

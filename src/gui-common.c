@@ -483,6 +483,12 @@ int handle_common_events_by_feature(struct event * event)
     if (event->param != GMT_OLC_INFO_CHANGED)
         last_time_active = get_seconds_clock();
 
+#ifdef CONFIG_STATIC_MODULES
+    /* interface cine : prioritaire sur ML et sur Canon */
+    extern int cine_handle_event(struct event * event);
+    if (cine_handle_event(event) == 0) return 0;
+#endif
+
     /* convert Q replacement events into BGMT_Q */
     if (handle_Q_button_equiv(event) == 0) return 0;
 

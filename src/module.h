@@ -231,7 +231,12 @@ typedef struct
 #define MODULE_PROPHANDLERS_START__(prefix,modname,ph_prefix)   module_prophandler_t *prefix##modname[] = {
 #define MODULE_PROPHANDLER(id)                                      MODULE_PROPHANDLER_(MODULE_PROPHANDLERS_PREFIX,MODULE_NAME,MODULE_PROPHANDLER_PREFIX,id)
 #define MODULE_PROPHANDLER_(prefix,modname,ph_prefix,id)            MODULE_PROPHANDLER__(prefix,modname,ph_prefix,id)
+#ifdef CONFIG_STATIC_MODULES
+/* modules integres : PROP_HANDLER enregistre deja le handler dans le coeur */
+#define MODULE_PROPHANDLER__(prefix,modname,ph_prefix,id)
+#else
 #define MODULE_PROPHANDLER__(prefix,modname,ph_prefix,id)           &ph_prefix##modname##_##id##_block,
+#endif
 #define MODULE_PROPHANDLERS_END()                                   NULL\
                                                                 };
 

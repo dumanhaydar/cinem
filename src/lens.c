@@ -392,6 +392,9 @@ int FAST get_ml_bottombar_pos()
 void draw_ml_bottombar()
 {
     if (!should_draw_bottom_bar()) return;
+#ifdef CONFIG_STATIC_MODULES
+    return; /* barres dessinees par cine.c */
+#endif
 
     lvinfo_display(0,1);
 }
@@ -572,6 +575,9 @@ void free_space_show_photomode()
 void draw_ml_topbar()
 {
     if (!get_global_draw()) return;
+#ifdef CONFIG_STATIC_MODULES
+    return; /* barres dessinees par cine.c */
+#endif
     
     lvinfo_display(1,0);
 }

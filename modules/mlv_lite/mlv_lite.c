@@ -4897,3 +4897,11 @@ MODULE_CONFIGS_START()
     MODULE_CONFIG(output_format)
     MODULE_CONFIG(h264_proxy_menu)
 MODULE_CONFIGS_END()
+
+/* firmware hybride : la touche RECORD arrive par le MPU, plus par l'interface Canon */
+void cine_raw_rec_toggle(void)
+{
+    if (!compress_mq) return;                 /* enregistreur pas encore pret */
+    if (raw_recording_state == RAW_IDLE || raw_recording_state == RAW_RECORDING)
+        raw_start_stop();
+}

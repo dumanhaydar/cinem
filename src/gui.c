@@ -125,6 +125,23 @@ void ml_gui_main_task()
         }
 
         index = event->type;
+#ifdef CONFIG_STATIC_MODULES
+        { extern void cine_spy_event(struct event * e); cine_spy_event(event); }
+#endif
+#ifdef CINE_HYBRID
+        /* firmware hybride : une fois Canon demarre, son interface ne recoit plus rien */
+        {
+            extern volatile int hybrid_cut;
+            if (hybrid_cut)
+            {
+                /* seule exception : les demandes internes (allumer / eteindre
+                 * l'ecran), que Canon n'accepte que depuis cette tache */
+                extern int handle_tricky_canon_calls(struct event * event);
+                if (event->type == 0 && event->param < 0) handle_tricky_canon_calls(event);
+                continue;
+            }
+        }
+#endif
 
         if (!magic_is_off())
         {

@@ -102,4 +102,4 @@ clean::
 
 FORCE:
 
-include $(TOP_DIR)/Makefile.obsolete
+-include $(TOP_DIR)/Makefile.obsolete
