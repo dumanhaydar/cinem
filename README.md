@@ -24,9 +24,36 @@ Plug in the SD card (formatted in the camera, named `EOS_DIGITAL`), then on macO
 curl -fsSL https://raw.githubusercontent.com/dumanhaydar/cinem/main/get.sh | bash
 ```
 
-It downloads the latest published build, checks its SHA-256, shows the card it found and asks before writing. To read the script first: open [get.sh](get.sh). To pass options: `... | bash -s -- /Volumes/MY_CARD`.
+It downloads the latest published build, checks its SHA-256, shows the card it found and asks before writing. To read the script first: open [get.sh](get.sh).
 
-Or by hand: download `cinem.zip`, unzip it, then:
+### A card with another name, and options
+
+If the card is not named `EOS_DIGITAL`, add `-s --` after `bash`, then the volume path. `-s --` tells bash that what follows is for the script:
+
+```
+curl -fsSL https://raw.githubusercontent.com/dumanhaydar/cinem/main/get.sh | bash -s -- /Volumes/MY_CARD
+```
+
+Quote a name with spaces: `bash -s -- "/Volumes/My Card"`. To find the exact volume name: `ls /Volumes` (macOS), `lsblk -o NAME,LABEL,MOUNTPOINT` (Linux).
+
+Options go in the same place and can be combined:
+
+| Option | Effect |
+|---|---|
+| `/Volumes/XXX` | use this volume instead of looking for `EOS_DIGITAL` |
+| `--yes` | do not ask for confirmation |
+| `--no-eject` | do not eject the card at the end |
+| `--force` | accept a volume larger than 256 GB |
+
+A specific version instead of the latest: `... | CINEM_VERSION=v2026.12.05 bash` (needs a GitHub Release with that tag).
+
+With a path given by hand, the script no longer checks the volume name: it only checks that the folder is writable and under 256 GB, then shows the path and size and asks for confirmation. Read what it shows.
+
+A card with a different name was usually formatted on the computer. Installation works, but the camera prefers a card it formatted itself: formatted in the body, it is named `EOS_DIGITAL` and the short command is enough.
+
+### Manual install
+
+Download `cinem.zip` (from the `release` branch, or built with `tools/make_release.sh`), unzip it, then:
 
 | System | How |
 |---|---|

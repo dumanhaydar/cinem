@@ -66,9 +66,47 @@ curl -fsSL https://raw.githubusercontent.com/dumanhaydar/cinem/main/get.sh | bas
 
 Elle télécharge la dernière version publiée, vérifie son empreinte SHA-256, montre la carte
 trouvée et demande confirmation avant d'écrire. Pour lire le script avant : `get.sh` à la
-racine du dépôt. Pour passer des options : `... | bash -s -- /Volumes/MA_CARTE`.
+racine du dépôt.
 
-À la main : télécharger `cinem.zip` (créée par `tools/make_release.sh`), la décompresser, puis :
+### Carte avec un autre nom, et options
+
+Si la carte ne s'appelle pas `EOS_DIGITAL`, ajouter `-s --` après `bash`, puis le chemin du
+volume. Le `-s --` indique à bash que la suite est destinée au script :
+
+```
+curl -fsSL https://raw.githubusercontent.com/dumanhaydar/cinem/main/get.sh | bash -s -- /Volumes/MA_CARTE
+```
+
+Avec des espaces dans le nom, mettre des guillemets : `bash -s -- "/Volumes/Ma Carte"`.
+Pour connaître le nom exact du volume : `ls /Volumes` (macOS), `lsblk -o NAME,LABEL,MOUNTPOINT`
+(Linux).
+
+Les options se placent au même endroit et se combinent :
+
+| Option | Effet |
+|---|---|
+| `/Volumes/XXX` | utiliser ce volume au lieu de chercher `EOS_DIGITAL` |
+| `--yes` | ne pas demander de confirmation |
+| `--no-eject` | ne pas éjecter la carte à la fin |
+| `--force` | accepter un volume de plus de 256 Go |
+
+Exemple : `curl -fsSL https://raw.githubusercontent.com/dumanhaydar/cinem/main/get.sh | bash -s -- /Volumes/MA_CARTE --no-eject`
+
+Une version précise plutôt que la dernière : `... | CINEM_VERSION=v2026.12.05 bash`
+(nécessite une Release GitHub portant ce nom).
+
+Avec un chemin donné à la main, le script ne vérifie plus le nom du volume : il contrôle
+seulement que le dossier est accessible en écriture et fait moins de 256 Go, puis affiche le
+chemin et la taille et demande confirmation. C'est le moment de relire ce qu'il affiche.
+
+Une carte au nom différent a en général été formatée sur l'ordinateur. L'installation
+fonctionne, mais l'appareil préfère une carte formatée par lui : formatée dans le boîtier,
+elle s'appelle `EOS_DIGITAL` et la commande courte suffit.
+
+### Installation à la main
+
+Télécharger `cinem.zip` (branche `release` du dépôt, ou créée par `tools/make_release.sh`),
+la décompresser, puis :
 
 | Système | Commande |
 |---|---|
@@ -78,7 +116,7 @@ racine du dépôt. Pour passer des options : `... | bash -s -- /Volumes/MA_CARTE
 
 Le script sauvegarde l'ancien `autoexec.bin` dans `CINEM_BACKUP/`, copie le firmware et les
 polices, vérifie la copie et éjecte la carte. Il ne formate rien et ne touche ni aux vidéos
-ni aux réglages. Options : `./install.sh /chemin/de/la/carte`, `--no-eject`, `--yes`, `--force`.
+ni aux réglages. Mêmes options que ci-dessus : `./install.sh /chemin/de/la/carte --no-eject`.
 
 ### Comment le script choisit la carte
 
