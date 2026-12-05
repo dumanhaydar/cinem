@@ -50,6 +50,10 @@ void cine_stage_val(const char * name, int a, int b)
 void cine_stage_val(const char * name, int a, int b) { }
 #endif
 void cine_stage(const char * name) { cine_stage_val(name, lv, lv_movie_select); }
+#ifdef CINE_DIAG
+static uint8_t dg_ring[40][8]; static int dg_ring_ms[40]; static volatile int dg_ring_n = 0;
+static volatile int dg_off_seen = 0, dg_dump_key_at = 0;
+#endif
 
 /* ---------- reglages exposes ---------- */
 
@@ -100,6 +104,7 @@ void cine_spy_event(struct event * e)
 /* Veille de l'ecran : 0 = jamais, sinon 1 / 3 / 5 minutes sans touche (hors prise) */
 static CONFIG_INT("cine.sleep", cine_sleep, 0);
 static volatile int activity_ms = 0;    /* dernier appui (horloge en ms) */
+static volatile int cine_off = 0;       /* interrupteur sur OFF : on rend la main a Canon */
 static volatile int screen_off = 0;
 static int sleep_dump_at = 0;
 void cine_stage_val(const char * name, int a, int b);
@@ -457,6 +462,20 @@ static void keyq_push(int k)
 static void mpu_key_cbr(uint32_t * regs, uint32_t * stack, uint32_t pc)
 {
     dg_mpu++;
+#ifdef CINE_DIAG
+    {
+        const uint8_t * q = (const uint8_t *) regs[0] - 1;
+        /* on garde tout sauf le trafic periodique de l'apercu (classe 09) et "une touche arrive" */
+        if (q[2] != 0x09 && !(q[2] == 0x06 && q[3] == 0x26))
+        {
+            int i = dg_ring_n % 40;
+            for (int k = 0; k < 8; k++) dg_ring[i][k] = q[k];
+            dg_ring_ms[i] = get_ms_clock();
+            dg_ring_n++;
+            if (q[2] == 0x06 && q[3] == 0x11 && q[4] == 0 && !dg_off_seen) dg_off_seen = 1;
+        }
+    }
+#endif
     const uint8_t * m = (const uint8_t *) regs[0] - 1;
     hook_hits++;
 #ifdef CINE_SPY
@@ -510,6 +529,20 @@ static void mpu_key_cbr(uint32_t * regs, uint32_t * stack, uint32_t pc)
         return;
     }
     if (m[1] != 0x05 || m[2] != 0x06) return;
+
+#ifdef CINE_HYBRID
+    /* Interrupteur sur OFF (06 05 06 11 00). Canon doit fermer l'apercu et
+     * derouler son extinction : il lui faut son interface. Mesure avec un
+     * objectif autofocus : interface coupee, le MPU repetait ce message sans fin
+     * et l'appareil restait bloque, LED clignotante. On la rebranche avant que
+     * Canon traite le message, et nos taches ne touchent plus a rien. */
+    if (m[3] == 0x11)
+    {
+        extern volatile int hybrid_cut;
+        if (m[4] == 0x00) { cine_off = 1; hybrid_cut = 0; }
+        return;
+    }
+#endif
 
     /* Canon ne doit plus voir ces touches du tout : sinon il redessine son
      * interface a chaque appui (clignotement). On remplace leur numero par 26
@@ -722,7 +755,7 @@ static void cine_key(int k)
 #ifdef CINE_DIAG
 void cine_stage_dump(const char * file)
 {
-    static char buf[3400];
+    static char buf[6000];
     int len = 0, n = bs_n;
     extern volatile int hybrid_cut;
     for (int i = 0; i < n; i++)
@@ -730,6 +763,19 @@ void cine_stage_dump(const char * file)
     len += snprintf(buf + len, sizeof(buf) - len, "fin t=%d splash=%d autre=%d coupe=%d lv=%d zoom=%d lms=%d verrou=%x fb=%d crochet=%d messages_mpu=%d touches=%d menu=%d\n",
         (int)get_ms_clock(), splash_active, mode_other, hybrid_cut, lv, lv_dispsize, lv_movie_select, icu_uilock,
         canon_gui_front_buffer_disabled(), hook_state, dg_mpu, dg_keys, menu_open);
+    {
+        int n = dg_ring_n, first = n > 40 ? n - 40 : 0;
+        len += snprintf(buf + len, sizeof(buf) - len, "derniers messages du MPU (%d au total) :\n", n);
+        for (int j = first; j < n; j++)
+        {
+            uint8_t * q = dg_ring[j % 40];
+            len += snprintf(buf + len, sizeof(buf) - len, "  %d  %02x %02x %02x %02x %02x %02x %02x\n",
+                            dg_ring_ms[j % 40], q[0], q[1], q[2], q[3], q[4], q[5], q[6]);
+        }
+    }
+    len += snprintf(buf + len, sizeof(buf) - len, "config: crop.preset=%d bit_depth=%d preset_1x1=%d raw.video=%d res_x=%d hacks=%d sd_oc=%d | lens_elec=%d mf=%d dispsize=%d\n",
+        get_config_var("crop.preset"), get_config_var("crop.bit_depth"), get_config_var("crop.preset_1x1"), get_config_var("raw.video.enabled"),
+        get_config_var("raw.res_x"), get_config_var("raw.small.hacks"), get_config_var("sd.sd_overclock"), lens_is_electronic(), is_manual_focus(), lv_dispsize);
     { extern int cine_zebra_diag(char *, int); len += cine_zebra_diag(buf + len, sizeof(buf) - len); }
     { extern int cine_raw_diag(char *, int); len += cine_raw_diag(buf + len, sizeof(buf) - len); }
     len += snprintf(buf + len, sizeof(buf) - len, "apercu mlv: raw.preview=%d res_x=%d crop.preset=%d\n", get_config_var("raw.preview"), get_config_var("raw.res_x"), get_config_var("crop.preset"));
@@ -767,6 +813,22 @@ static void cine_key_task(void * unused)
     keyq_r = keyq_w;
     while (1)
     {
+        if (cine_off)
+        {
+            static int released = 0;
+            if (!released)
+            {
+                released = 1;
+                if (canon_gui_front_buffer_disabled()) canon_gui_enable_front_buffer(0);
+            }
+#ifdef CINE_DIAG
+            if (dg_off_seen == 1) { dg_off_seen = 2; cine_stage_val("OFF vu : autre / coupe", mode_other, cine_cut()); }
+            { static int t0 = 0, done = 0; if (!t0) t0 = get_ms_clock();
+              if (!done && (int)get_ms_clock() - t0 > 1500) { done = 1; cine_stage_dump("ML/LOGS/ARRET.LOG"); } }
+#endif
+            msleep(50);
+            continue;
+        }
         while (keyq_r != keyq_w)
         {
             int k = keyq[keyq_r];
@@ -791,6 +853,11 @@ static void cine_key_task(void * unused)
         }
 #endif
         { static int done = 0; if (!done && (int)get_ms_clock() > 15000) { done = 1; cine_stage_dump("ML/LOGS/BOOTK.LOG"); } }
+#ifdef CINE_DIAG
+        /* 3 s apres le premier appui, puis a l'extinction : etat ecrit sur la carte */
+        if (dg_keys && !dg_dump_key_at) dg_dump_key_at = get_ms_clock() + 3000;
+        if (dg_dump_key_at > 1 && (int)get_ms_clock() > dg_dump_key_at) { dg_dump_key_at = 1; cine_stage_dump("ML/LOGS/TOUCHE.LOG"); }
+#endif
         /* Canon reactive son dessin a l'ecran quand un reglage change :
          * on le renvoie dans le tampon cache aussitot (toutes les 10 ms) */
         if (lv && !gui_menu_shown() && !canon_gui_front_buffer_disabled())
@@ -892,6 +959,18 @@ static void cine_x5_task(void * unused)
     TASK_LOOP
     {
         take_semaphore(x5_sem, 20);
+        if (cine_off) continue;
+        /* Canon redessine son interface quand un reglage change (ses dialogues
+         * recoivent les proprietes sans passer par sa tache d'interface). La tache
+         * des touches le masque toutes les 10 ms, mais elle est occupee pendant
+         * qu'elle applique un reglage : on le fait aussi d'ici, toutes les 20 ms. */
+        if (lv && cine_cut() && !splash_active && !gui_menu_shown() && !canon_gui_front_buffer_disabled())
+        {
+            canon_gui_disable_front_buffer();
+            clrscr();
+            bars_invalidate();
+            if (menu_open) draw_menu();
+        }
         if (lv && !t_lv) t_lv = get_ms_clock();
         if (lv && lv_dispsize == 1 && !RECORDING && !menu_open && !gui_menu_shown())
             cine_force_x5();
@@ -1103,6 +1182,7 @@ static void cine_task(void * unused)
         }
 
         { static int done = 0; if (!done && (int)get_ms_clock() > 20000) { done = 1; cine_stage_dump("ML/LOGS/BOOTC.LOG"); } }
+        if (cine_off) { msleep(100); continue; }     /* extinction : plus aucun dessin ni verrou */
         if (splash_active) { msleep(100); continue; }
         /* DIAG provisoire : 20 s apres une mise en veille, etat ecrit sur la carte */
         if (sleep_dump_at && (int)get_ms_clock() > sleep_dump_at)

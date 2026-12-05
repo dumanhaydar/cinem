@@ -12,6 +12,7 @@ Documentation complète en français : [docs/LISEZMOI.md](docs/LISEZMOI.md).
 
 - Boots to a logo, then a clean LiveView with two bars (resolution, frame rate, card space / shutter, aperture, ISO, white balance).
 - Direct controls: wheel = shutter, UP/DOWN = ISO, SET/LEFT = white balance, INFO = focus magnifier, MENU = settings, RECORD = start/stop.
+- In the magnifier, with an autofocus lens: UP/DOWN and SET/LEFT drive the focus motor (medium and fine steps).
 - While recording: black screen with a counter and the file name. Only RECORD is active.
 - Menu: resolution, focus peaking (colour, amount), RAW overexposure zebras, SD overclock, screen sleep, date and time.
 - Recording is MLV (lossless compressed), written by Magic Lantern's `mlv_lite`.
@@ -78,6 +79,11 @@ Limits: a card that was renamed or formatted on the computer is not found, give 
 
 To go back to stock: delete `autoexec.bin` from the card, or format the card in the camera.
 
+## Known issues
+
+- With an autofocus lens, Canon's own screen flashes briefly when a setting is changed. Cosmetic, being worked on.
+- Tested on a single camera body.
+
 ## Build
 
 Needs `arm-none-eabi-gcc`.
@@ -87,6 +93,8 @@ cd platform/EOSM.202
 make SHELL=/bin/bash INSTALL_ALL_SCRIPTS=true autoexec.bin
 cd ../.. && tools/make_release.sh
 ```
+
+`make clean` also deletes files tracked by git; restore them with `git checkout -- platform/EOSM.202`.
 
 ## Other cameras
 
