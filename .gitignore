@@ -8,3 +8,4 @@ magiclantern*
 *.lds
 build_tools/xor_chk
 platform/*/zip/
+dist/

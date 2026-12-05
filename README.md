@@ -1,0 +1,51 @@
+# cinem
+
+Custom firmware for the **Canon EOS M** (Canon firmware 2.0.2), built for one thing: **10-bit RAW video, 2.5K (2520 x 1080), 1:1 sensor readout**, with a minimal interface.
+
+It is a heavily reduced fork of [Magic Lantern](https://www.magiclantern.fm/) (crop_mood / crop_rec_4k_mlv_snd branch). Canon's own interface is switched off once LiveView runs, Magic Lantern's menu is never started, and what is left is a short custom UI.
+
+> **Unofficial, experimental, use at your own risk.** Not affiliated with Canon or with the Magic Lantern project. It runs on one camera body so far. It only works on the EOS M with firmware 2.0.2: addresses and button codes are hard-coded for that model.
+
+Documentation complète en français : [docs/LISEZMOI.md](docs/LISEZMOI.md).
+
+## What it does
+
+- Boots to a logo, then a clean LiveView with two bars (resolution, frame rate, card space / shutter, aperture, ISO, white balance).
+- Direct controls: wheel = shutter, UP/DOWN = ISO, SET/LEFT = white balance, INFO = focus magnifier, MENU = settings, RECORD = start/stop.
+- While recording: black screen with a counter and the file name. Only RECORD is active.
+- Menu: resolution, focus peaking (colour, amount), RAW overexposure zebras, SD overclock, screen sleep, date and time.
+- Recording is MLV (lossless compressed), written by Magic Lantern's `mlv_lite`.
+
+## Install
+
+Download a release archive, unzip it, plug in the SD card (formatted in the camera, named `EOS_DIGITAL`), then:
+
+| System | How |
+|---|---|
+| macOS | double-click `install.command`, or run `./install.sh` in a terminal |
+| Linux | `./install.sh` |
+| Windows | `powershell -ExecutionPolicy Bypass -File install.ps1` (not tested yet) |
+
+The script backs up any previous `autoexec.bin` to `CINEM_BACKUP/`, copies the firmware and fonts, verifies the copy and ejects the card. It never formats and never touches your clips or settings.
+
+**First time on a camera or card:** with the mode dial on photo, run *Firmware update* once from the Canon menu. This runs Magic Lantern's installer (`ML-SETUP.FIR`), which makes the camera and the card bootable. Then switch the dial to video.
+
+To go back to stock: delete `autoexec.bin` from the card, or format the card in the camera.
+
+## Build
+
+Needs `arm-none-eabi-gcc`.
+
+```
+cd platform/EOSM.202
+make SHELL=/bin/bash INSTALL_ALL_SCRIPTS=true autoexec.bin
+cd ../.. && tools/make_release.sh
+```
+
+## Other cameras
+
+Not supported. The Magic Lantern base is portable, but the custom parts are not: the button hook, the Canon RAM/ROM addresses, the button codes, the clock-setting routine and the sensor mode are specific to the EOS M 2.0.2. A port to a close relative (650D, 700D, 100D, EOS M2) is plausible but each address has to be found and tested on the real body.
+
+## Licence
+
+GPL v2 or later, like Magic Lantern, which this is derived from. See [COPYING](COPYING). No Canon code or ROM dump is included.

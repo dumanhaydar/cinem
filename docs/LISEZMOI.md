@@ -1,9 +1,11 @@
-# Firmware ciné pour Canon EOS M (firmware Canon 2.0.2)
+# cinem : firmware ciné pour Canon EOS M (firmware Canon 2.0.2)
 
 Firmware dédié à la vidéo RAW 10 bits, 2.5K (2520 x 1080) en 1:1, avec une interface minimale.
 Base : Magic Lantern (branche crop_rec_4k_mlv_snd / crop_mood), fortement réduite.
 
-État au 5 décembre 2026, branche `noyau`.
+État au 5 décembre 2026. Projet non officiel et expérimental, sans lien avec Canon ni avec
+le projet Magic Lantern. Licence GPL v2 ou ultérieure, comme Magic Lantern (voir `COPYING`).
+Fonctionne uniquement sur l'EOS M en firmware 2.0.2.
 
 ## Principe (« hybride »)
 
@@ -55,9 +57,38 @@ Ajouter `-DCINE_DIAG` à `CFLAG_USER` réactive la boîte noire du démarrage (v
 
 ## Installer
 
-Copier `platform/EOSM.202/autoexec.bin` à la racine de la carte SD (carte déjà rendue
-amorçable par l'installation de Magic Lantern). Le dossier `ML/` de la carte (polices,
-réglages) doit rester en place.
+Le plus simple : l'archive `cinem-<version>.zip` (créée par `tools/make_release.sh`).
+La décompresser, brancher la carte SD (formatée dans l'appareil, nommée `EOS_DIGITAL`), puis :
+
+| Système | Commande |
+|---|---|
+| macOS | double-clic sur `install.command`, ou `./install.sh` dans un terminal |
+| Linux | `./install.sh` |
+| Windows | `powershell -ExecutionPolicy Bypass -File install.ps1` (pas encore testé) |
+
+Le script sauvegarde l'ancien `autoexec.bin` dans `CINEM_BACKUP/`, copie le firmware et les
+polices, vérifie la copie et éjecte la carte. Il ne formate rien et ne touche ni aux vidéos
+ni aux réglages. Options : `./install.sh /chemin/de/la/carte`, `--no-eject`.
+
+Sur macOS, si le double-clic est refusé (fichier téléchargé) : clic droit > Ouvrir.
+
+**Première fois sur un appareil ou une carte :** sélecteur sur photo, lancer une fois
+« Mise à jour du firmware » dans le menu Canon. Cela exécute l'installateur de Magic Lantern
+(`ML-SETUP.FIR`), qui rend l'appareil et la carte amorçables. Puis sélecteur sur vidéo.
+
+Pour revenir à l'appareil d'origine : supprimer `autoexec.bin` de la carte, ou formater la
+carte dans l'appareil.
+
+À la main : copier `platform/EOSM.202/autoexec.bin` à la racine de la carte et
+`data/fonts/*.rbf` dans `ML/fonts/`.
+
+## Autres appareils
+
+Non pris en charge. La base Magic Lantern est portable, mais pas nos ajouts : le crochet sur
+les touches, les adresses dans la mémoire de Canon, les codes des boutons, la fonction
+d'écriture de l'horloge et le mode capteur sont propres à l'EOS M 2.0.2. Un portage vers un
+modèle proche (650D, 700D, 100D, EOS M2) est envisageable, à condition de retrouver et de
+tester chaque adresse sur le boîtier réel.
 
 ## Fichiers principaux
 
@@ -70,7 +101,7 @@ réglages) doit rester en place.
 | `src/zebra.c`, `src/raw.c` | Peaking, zébras, correspondance écran / tampon RAW |
 | `modules/mlv_lite/mlv_lite.c` | Enregistrement ; `cine_raw_rec_toggle()` |
 | `docs/mpu-notes.md` | Protocole du MPU : messages, codes des boutons |
-| `src/baremetal.c`, `src/canon_pre_mpu.c` | Essais sans Canon du tout (en pause) |
+| `tools/` | Scripts d'installation et d'assemblage de l'archive |
 
 ## Ce qu'on a appris sur l'appareil
 
