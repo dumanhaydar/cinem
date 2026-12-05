@@ -68,7 +68,27 @@ La décompresser, brancher la carte SD (formatée dans l'appareil, nommée `EOS_
 
 Le script sauvegarde l'ancien `autoexec.bin` dans `CINEM_BACKUP/`, copie le firmware et les
 polices, vérifie la copie et éjecte la carte. Il ne formate rien et ne touche ni aux vidéos
-ni aux réglages. Options : `./install.sh /chemin/de/la/carte`, `--no-eject`.
+ni aux réglages. Options : `./install.sh /chemin/de/la/carte`, `--no-eject`, `--yes`, `--force`.
+
+### Comment le script choisit la carte
+
+- Avec un chemin (`./install.sh /Volumes/MA_CARTE`) : il prend celui-là.
+- Sans chemin : il cherche un volume monté dont le nom commence par `EOS_DIGITAL`, le nom que
+  l'appareil donne à la carte au formatage. Il regarde dans `/Volumes` (macOS), puis
+  `/media/<utilisateur>`, `/run/media/<utilisateur>`, `/media` et `/mnt` (Linux). Sous Windows,
+  il se base sur l'étiquette du volume.
+- Une seule carte trouvée : il la propose. Aucune : il s'arrête. Plusieurs : il les liste et
+  s'arrête, il faut en désigner une.
+- Avant d'écrire, il affiche la carte et sa taille et demande confirmation (`--yes` pour
+  sauter la question).
+
+Garde-fous : il refuse `/`, le dossier personnel, et tout volume de plus de 256 Go (sauf
+`--force`). Il n'efface et ne formate jamais rien : il écrit `autoexec.bin`, les polices dans
+`ML/fonts/`, et `ML-SETUP.FIR` s'il est absent.
+
+Limites : une carte renommée ou formatée sur l'ordinateur n'est pas trouvée, il faut donner
+son chemin. Le script reconnaît la carte à son nom et à sa taille, pas à son type : un autre
+disque nommé `EOS_DIGITAL` de moins de 256 Go serait proposé. D'où la confirmation.
 
 Sur macOS, si le double-clic est refusé (fichier téléchargé) : clic droit > Ouvrir.
 

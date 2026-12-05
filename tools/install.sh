@@ -4,6 +4,13 @@
 #   ./install.sh                 cherche la carte toute seule
 #   ./install.sh /Volumes/XXX    carte indiquee a la main
 #   ./install.sh --no-eject      ne pas ejecter la carte a la fin
+#   ./install.sh --yes           ne pas demander de confirmation
+#   ./install.sh --force         accepter un volume de plus de 256 Go
+#
+# Choix de la carte : sans chemin, le script cherche un volume monte dont le
+# nom commence par EOS_DIGITAL (le nom donne par l'appareil au formatage). Une
+# seule trouvee : il la propose. Aucune ou plusieurs : il s'arrete.
+# Il affiche la carte et sa taille, puis demande confirmation avant d'ecrire.
 #
 # Le script sauvegarde l'ancien autoexec.bin, copie le firmware et les polices,
 # verifie la copie, puis ejecte la carte. Il ne formate rien et ne touche pas
@@ -13,12 +20,16 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 EJECT=1
+YES=0
+FORCE=0
 CARD=""
 
 for arg in "$@"; do
     case "$arg" in
         --no-eject) EJECT=0 ;;
-        -h|--help)  sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --yes|-y)   YES=1 ;;
+        --force)    FORCE=1 ;;
+        -h|--help)  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *)          CARD="$arg" ;;
     esac
 done
@@ -62,11 +73,27 @@ checksum() {
     else md5 -q "$1"; fi
 }
 
-say "Carte    : $CARD"
+# --- garde-fous : taille du volume, puis confirmation ---
+size_kb="$(df -Pk "$CARD" 2>/dev/null | awk 'NR==2 {print $2}')"
+size_gb=$(( ${size_kb:-0} / 1048576 ))
+if [ "$size_gb" -gt 256 ] && [ "$FORCE" -eq 0 ]; then
+    fail "\"$CARD\" fait $size_gb Go : trop grand pour une carte SD d'appareil photo. Si c'est bien la carte, relance avec --force."
+fi
+
+say "Carte    : $CARD ($size_gb Go)"
 say "Firmware : $SRC/autoexec.bin ($(checksum "$SRC/autoexec.bin"))"
 
 FIRST=1
 [ -f "$CARD/autoexec.bin" ] && FIRST=0
+
+if [ "$YES" -eq 0 ]; then
+    if [ -t 0 ]; then
+        read -r -p "Installer cinem sur cette carte ? [o/N] " answer
+        case "$answer" in o|O|oui|Oui|OUI|y|Y|yes) ;; *) say "Annule, rien n'a ete ecrit."; exit 0 ;; esac
+    else
+        fail "pas de terminal pour confirmer. Relance avec --yes."
+    fi
+fi
 
 # --- sauvegarde de l'ancien firmware ---
 if [ "$FIRST" -eq 0 ]; then

@@ -28,6 +28,17 @@ Download a release archive, unzip it, plug in the SD card (formatted in the came
 
 The script backs up any previous `autoexec.bin` to `CINEM_BACKUP/`, copies the firmware and fonts, verifies the copy and ejects the card. It never formats and never touches your clips or settings.
 
+### How the script picks the card
+
+- With a path (`./install.sh /Volumes/MY_CARD`): it uses that one.
+- Without a path: it looks for a mounted volume whose name starts with `EOS_DIGITAL`, the name the camera gives a card when formatting it. It searches `/Volumes` (macOS), then `/media/<user>`, `/run/media/<user>`, `/media` and `/mnt` (Linux). On Windows it uses the volume label.
+- Exactly one card found: it offers it. None: it stops. Several: it lists them and stops, you have to name one.
+- Before writing, it shows the card and its size and asks for confirmation (`--yes` to skip).
+
+Safeguards: it refuses `/`, your home folder, and any volume larger than 256 GB (unless `--force`). It never deletes or formats anything: it writes `autoexec.bin`, the fonts in `ML/fonts/`, and `ML-SETUP.FIR` if missing.
+
+Limits: a card that was renamed or formatted on the computer is not found, give its path. The card is recognised by name and size, not by type: another disk named `EOS_DIGITAL` under 256 GB would be offered. Hence the confirmation.
+
 **First time on a camera or card:** with the mode dial on photo, run *Firmware update* once from the Canon menu. This runs Magic Lantern's installer (`ML-SETUP.FIR`), which makes the camera and the card bootable. Then switch the dial to video.
 
 To go back to stock: delete `autoexec.bin` from the card, or format the card in the camera.

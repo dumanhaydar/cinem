@@ -2,12 +2,19 @@
 #
 #   .\install.ps1            cherche la carte nommee EOS_DIGITAL
 #   .\install.ps1 -Card E:   carte indiquee a la main
+#   .\install.ps1 -Yes       ne pas demander de confirmation
+#   .\install.ps1 -Force     accepter un volume de plus de 256 Go
+#
+# Choix de la carte : sans lettre, le script cherche un volume dont l'etiquette
+# commence par EOS_DIGITAL. Une seule trouvee : il la propose. Aucune ou
+# plusieurs : il s'arrete. Il affiche la carte et sa taille, puis demande
+# confirmation avant d'ecrire.
 #
 # Sauvegarde l'ancien autoexec.bin, copie le firmware et les polices, verifie
 # la copie. Ne formate rien, ne touche ni aux videos ni aux reglages.
 # Non teste sur une vraie machine Windows au moment de l'ecriture.
 
-param([string]$Card = "")
+param([string]$Card = "", [switch]$Yes, [switch]$Force)
 
 $ErrorActionPreference = "Stop"
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -34,10 +41,17 @@ function Sum($p) { (Get-FileHash -Algorithm MD5 $p).Hash }
 
 $new = Join-Path $src "autoexec.bin"
 $old = "$Card\autoexec.bin"
-Write-Host "Carte    : $Card"
+$vol = Get-Volume -DriveLetter $Card.Substring(0,1) -ErrorAction SilentlyContinue
+$sizeGb = if ($vol) { [int]($vol.Size / 1GB) } else { 0 }
+if ($sizeGb -gt 256 -and -not $Force) { throw "$Card fait $sizeGb Go : trop grand pour une carte SD d'appareil photo. Si c'est bien la carte, relance avec -Force." }
+Write-Host "Carte    : $Card ($sizeGb Go)"
 Write-Host "Firmware : $new ($(Sum $new))"
 
 $first = -not (Test-Path $old)
+if (-not $Yes) {
+    $answer = Read-Host "Installer cinem sur cette carte ? [o/N]"
+    if ($answer -notmatch '^(o|oui|y|yes)$') { Write-Host "Annule, rien n'a ete ecrit."; exit 0 }
+}
 if (-not $first) {
     if ((Sum $old) -eq (Sum $new)) {
         Write-Host "Cette version est deja sur la carte."
