@@ -134,10 +134,22 @@ void ml_gui_main_task()
             extern volatile int hybrid_cut;
             if (hybrid_cut)
             {
-                /* seule exception : les demandes internes (allumer / eteindre
-                 * l'ecran), que Canon n'accepte que depuis cette tache */
+                /* Seules exceptions, parmi les demandes internes de Magic Lantern :
+                 *  - allumer / eteindre l'ecran, que Canon n'accepte que depuis
+                 *    cette tache ;
+                 *  - le redessin : d'origine, il rend l'ecran a Canon et lui fait
+                 *    redessiner son dialogue (c'etait la cause du clignotement de
+                 *    l'interface Canon). Ici, c'est notre interface qui se redessine.
+                 * Tout le reste est ignore. */
                 extern int handle_tricky_canon_calls(struct event * event);
-                if (event->type == 0 && event->param < 0) handle_tricky_canon_calls(event);
+                extern void cine_redraw_request(void);
+                if (event->type == 0)
+                {
+                    if (event->param == MLEV_TURN_ON_DISPLAY || event->param == MLEV_TURN_OFF_DISPLAY)
+                        handle_tricky_canon_calls(event);
+                    else if (event->param == MLEV_REDRAW)
+                        cine_redraw_request();
+                }
                 continue;
             }
         }

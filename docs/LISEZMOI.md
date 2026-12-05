@@ -29,8 +29,8 @@ Fonctionne uniquement sur l'EOS M en firmware 2.0.2.
 | SET / GAUCHE | Balance des blancs + / - |
 | DROITE | Bascule de la molette vitesse / ouverture (bandeau jaune) |
 | INFO | Loupe de mise au point (x2), INFO pour revenir |
-| Dans la loupe : HAUT / BAS | Déplace le point, pas moyens (objectif autofocus, commutateur sur AF) |
-| Dans la loupe : SET / GAUCHE | Déplace le point, pas fins |
+| Dans la loupe : HAUT / BAS | Déplace le point rapidement : 50 pas fins enchaînés (objectif autofocus, commutateur sur AF) |
+| Dans la loupe : SET / GAUCHE | Déplace le point d'un seul pas fin |
 | MENU | Notre menu |
 | RECORD | Démarrer / arrêter la prise |
 
@@ -190,12 +190,24 @@ tester chaque adresse sur le boîtier réel.
   s'éteignait plus : le MPU répétait « interrupteur sur OFF » sans fin, LED clignotante.
   Canon a besoin de son interface pour fermer l'aperçu. Elle est rebranchée dès le message
   d'extinction (`06 05 06 11 00`), et nos tâches ne touchent plus à rien.
-- **Objectif autofocus.** Tous les premiers essais ont été faits avec un objectif manuel.
-  Avec un objectif motorisé, Canon redessine son écran à chaque changement du verrou du
-  déclencheur (le MPU renvoie alors les propriétés de l'objectif). Le dessin est masqué en
-  20 ms au plus, mais un bref clignotement reste visible : défaut connu.
+- **Clignotement de l'interface Canon.** Le `redraw()` de Magic Lantern rend l'écran à Canon
+  et lui fait redessiner son dialogue. Interface coupée, cette demande doit rester chez nous :
+  la coupure ne laisse passer que « allumer / éteindre l'écran », et un redessin demandé par ML
+  efface et refait nos barres (`cine_redraw_request()`). Le défaut était apparu en ouvrant la
+  coupure à toutes les demandes internes de ML ; il se voyait surtout avec un objectif
+  autofocus et les zébras actifs.
+- **Affichage de Canon** (structure à `0x58F14`, code vers `FF4E4000`). Le drapeau `+0x2C`
+  utilisé par ML bloque le rafraîchissement partiel (`FF4E634C`). Le rafraîchissement complet
+  (`FF4E4338`) l'ignore, mais il ne sert qu'aux changements d'orientation de l'écran et à
+  l'extinction : mesuré, zéro appel en fonctionnement normal.
+- **Objectif autofocus.** Tous les premiers essais ont été faits avec un objectif manuel. Un
+  objectif motorisé change le comportement à l'extinction et multiplie les messages du MPU :
+  à tester systématiquement.
 - **Mise au point motorisée.** `lens_focus()` fonctionne en vue agrandie. L'autofocus continu
-  de Canon est coupé par `PROP_MOVIE_SERVO_AF` si nécessaire.
+  de Canon est coupé par `PROP_MOVIE_SERVO_AF` si nécessaire. Sur l'objectif d'essai, les trois
+  tailles de pas de Canon (1, 2, 3) donnent le même déplacement : le déplacement rapide se fait
+  donc par 50 pas fins envoyés sans attendre la confirmation (10 ms d'écart). Magic Lantern
+  plafonne les ordres en attente, le nombre de pas réels est donc inférieur et variable.
 - **Écran.** `TurnOnDisplay` / `TurnOffDisplay` ne fonctionnent que depuis la tâche
   d'interface de Canon : passer par `display_on()` / `display_off()`.
 - **Horloge.** Écriture par la fonction ROM `0xFF132164` (prend une `struct tm`), celle

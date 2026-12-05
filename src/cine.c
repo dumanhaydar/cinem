@@ -104,6 +104,7 @@ void cine_spy_event(struct event * e)
 /* Veille de l'ecran : 0 = jamais, sinon 1 / 3 / 5 minutes sans touche (hors prise) */
 static CONFIG_INT("cine.sleep", cine_sleep, 0);
 static volatile int activity_ms = 0;    /* dernier appui (horloge en ms) */
+static volatile int dg_fb_lost = 0, dg_redraws = 0;   /* DIAG : drapeau retrouve a zero, redessins demandes par ML */
 static volatile int cine_off = 0;       /* interrupteur sur OFF : on rend la main a Canon */
 static volatile int screen_off = 0;
 static int sleep_dump_at = 0;
@@ -597,7 +598,7 @@ static void cine_unlock(void)
 static const char * focus_msg = 0;      /* raison d'un refus, affichee quelques secondes */
 static int focus_msg_until = 0;
 
-static void focus_move(int dir, int stepsize)
+static void focus_move(int dir, int stepsize, int steps)
 {
     const char * why = 0;
     if (!lens_is_electronic())      why = " Objectif manuel : pas de moteur ";
@@ -615,7 +616,13 @@ static void focus_move(int dir, int stepsize)
         else
         {
             cine_unlock();
-            if (!lens_focus(dir, stepsize, 1, 0)) why = " L'objectif n'a pas repondu ";
+            /* un seul pas : on attend la confirmation de l'objectif. Plusieurs pas :
+             * envoyes a la suite sans attendre (10 ms d'ecart), pour un mouvement
+             * continu plutot que des a-coups ; Magic Lantern limite lui-meme le
+             * nombre d'ordres en attente. */
+            int ok = (steps > 1) ? lens_focus(dir * steps, stepsize, 0, 10)
+                                 : lens_focus(dir, stepsize, 1, 0);
+            if (!ok) why = " L'objectif n'a pas repondu ";
         }
     }
     if (why) { focus_msg = why; focus_msg_until = get_ms_clock() + 2500; }
@@ -710,19 +717,21 @@ static void cine_key(int k)
          * verrouille : on deverrouille le temps du changement, la tache cine
          * remet le verrou ensuite */
         /* Dans la loupe, ces quatre touches pilotent le moteur de mise au point
-         * (objectif autofocus, commutateur sur AF) : HAUT/BAS par pas moyens,
-         * SET/GAUCHE par pas fins. Jamais pendant une prise (filtre plus haut). */
+         * (objectif autofocus, commutateur sur AF) : HAUT/BAS par 50 pas fins
+         * enchaines, SET/GAUCHE par un seul pas fin. Sur l'appareil, les tailles
+         * 2 et 3 de Canon ne se distinguaient pas de la 1. Jamais pendant une
+         * prise (filtre plus haut). */
         case K_UP:
-            if (lv_dispsize == 10) { focus_move( 1, 2); return; }
+            if (lv_dispsize == 10) { focus_move( 1, 1, 50); return; }
             cine_unlock(); iso_toggle((void*)-1, 1);     break;
         case K_DOWN:
-            if (lv_dispsize == 10) { focus_move(-1, 2); return; }
+            if (lv_dispsize == 10) { focus_move(-1, 1, 50); return; }
             cine_unlock(); iso_toggle((void*)-1, -1);    break;
         case K_SET:
-            if (lv_dispsize == 10) { focus_move( 1, 1); return; }
+            if (lv_dispsize == 10) { focus_move( 1, 1, 1); return; }
             cine_unlock(); kelvin_toggle((void*)-1, 1);  break;
         case K_LEFT:
-            if (lv_dispsize == 10) { focus_move(-1, 1); return; }
+            if (lv_dispsize == 10) { focus_move(-1, 1, 1); return; }
             cine_unlock(); kelvin_toggle((void*)-1, -1); break;
         case K_AV:    av_dirty = 1; return;
         case K_INFO:
@@ -763,6 +772,7 @@ void cine_stage_dump(const char * file)
     len += snprintf(buf + len, sizeof(buf) - len, "fin t=%d splash=%d autre=%d coupe=%d lv=%d zoom=%d lms=%d verrou=%x fb=%d crochet=%d messages_mpu=%d touches=%d menu=%d\n",
         (int)get_ms_clock(), splash_active, mode_other, hybrid_cut, lv, lv_dispsize, lv_movie_select, icu_uilock,
         canon_gui_front_buffer_disabled(), hook_state, dg_mpu, dg_keys, menu_open);
+    len += snprintf(buf + len, sizeof(buf) - len, "dessin Canon reactive : %d fois | redessins demandes par ML : %d\n", dg_fb_lost, dg_redraws);
     {
         int n = dg_ring_n, first = n > 40 ? n - 40 : 0;
         len += snprintf(buf + len, sizeof(buf) - len, "derniers messages du MPU (%d au total) :\n", n);
@@ -793,6 +803,13 @@ int cine_overlay_state(void)
     if (!cine_cut()) return -1;
     return !menu_open && !splash_active && !mode_other && !RECORDING;
 }
+
+/* ---------- redessin demande par Magic Lantern ----------
+ * ML appelle redraw() pour effacer ses propres dessins (zebras, peaking, avis).
+ * Interface Canon coupee, ce n'est pas a Canon de redessiner : on efface et on
+ * refait nos barres, depuis notre tache d'ecran. */
+static volatile int redraw_req = 0;
+void cine_redraw_request(void) { redraw_req = 1; dg_redraws++; }
 
 static void cine_splash(void);
 static void cine_key_task(void * unused)
@@ -857,11 +874,14 @@ static void cine_key_task(void * unused)
         /* 3 s apres le premier appui, puis a l'extinction : etat ecrit sur la carte */
         if (dg_keys && !dg_dump_key_at) dg_dump_key_at = get_ms_clock() + 3000;
         if (dg_dump_key_at > 1 && (int)get_ms_clock() > dg_dump_key_at) { dg_dump_key_at = 1; cine_stage_dump("ML/LOGS/TOUCHE.LOG"); }
+        { static int at = 0, done = 0; if (dg_keys >= 6 && !at) at = get_ms_clock() + 4000;
+          if (at && !done && (int)get_ms_clock() > at) { done = 1; cine_stage_dump("ML/LOGS/TOUCHE6.LOG"); } }
 #endif
         /* Canon reactive son dessin a l'ecran quand un reglage change :
          * on le renvoie dans le tampon cache aussitot (toutes les 10 ms) */
         if (lv && !gui_menu_shown() && !canon_gui_front_buffer_disabled())
         {
+            dg_fb_lost++;
             canon_gui_disable_front_buffer();
             clrscr();
             bars_invalidate();
@@ -966,6 +986,7 @@ static void cine_x5_task(void * unused)
          * qu'elle applique un reglage : on le fait aussi d'ici, toutes les 20 ms. */
         if (lv && cine_cut() && !splash_active && !gui_menu_shown() && !canon_gui_front_buffer_disabled())
         {
+            dg_fb_lost++;
             canon_gui_disable_front_buffer();
             clrscr();
             bars_invalidate();
@@ -1184,6 +1205,16 @@ static void cine_task(void * unused)
         { static int done = 0; if (!done && (int)get_ms_clock() > 20000) { done = 1; cine_stage_dump("ML/LOGS/BOOTC.LOG"); } }
         if (cine_off) { msleep(100); continue; }     /* extinction : plus aucun dessin ni verrou */
         if (splash_active) { msleep(100); continue; }
+        if (redraw_req)
+        {
+            redraw_req = 0;
+            if (cine_cut() && !RECORDING && !screen_off)
+            {
+                clrscr();
+                bars_invalidate();
+                if (menu_open) draw_menu();
+            }
+        }
         /* DIAG provisoire : 20 s apres une mise en veille, etat ecrit sur la carte */
         if (sleep_dump_at && (int)get_ms_clock() > sleep_dump_at)
         {
