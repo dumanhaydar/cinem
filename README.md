@@ -2,5 +2,5 @@
 
 Cette branche ne contient que l'archive installee par `get.sh` (branche `main`).
 
-- `cinem.zip` : version du 2026-12-05b, autoexec.bin md5 873a4a2e46ffb3d3dbdf0eae01faa14f
+- `cinem.zip` : version du 2026-12-05c, autoexec.bin md5 0ab7c75407821ce66f0910bb8fe54fc9
 - `cinem.zip.sha256` : empreinte de l'archive
